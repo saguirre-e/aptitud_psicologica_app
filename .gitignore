@@ -1,0 +1,11 @@
+# Datos y artefactos locales: nunca se versionan.
+*.db
+*.ini
+*.log
+certificados/
+adjuntos/
+backups/
+build/
+dist/
+__pycache__/
+*.pyc
