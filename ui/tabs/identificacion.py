@@ -1,4 +1,4 @@
-"""Pestaña 1: identificación de la persona y evaluaciones anteriores."""
+﻿"""Pestaña 1: identificación de la persona y evaluaciones anteriores."""
 import tkinter as tk
 from datetime import date
 from tkinter import messagebox, ttk
@@ -11,16 +11,17 @@ from dominio.catalogo import nombre_corto
 from ui.styles import ayuda, set_status, tarjeta
 
 CAMPOS = (
-    ("apellido_nombre", "Apellido y nombre", 38, 0, 0),
-    ("sobre", "Legajo", 12, 0, 2),
-    ("dni", "DNI", 14, 0, 4),
-    ("fecha_nacimiento", "Fecha de nacimiento", 14, 1, 0),
-    ("edad", "Edad", 6, 1, 2),
-    ("gerencia", "Gerencia", 46, 2, 0),
-    ("zona", "Zona", 18, 2, 2),
-    ("organizacion", "Organización", 46, 3, 0),
-    ("puesto", "Puesto de trabajo", 46, 3, 2),
+    (("apellido_nombre", "Apellido y nombre", 38),
+     ("sobre", "Legajo", 12), ("dni", "DNI", 14)),
+    (("fecha_nacimiento", "Fecha de nacimiento", 14), ("edad", "Edad", 6)),
+    (("gerencia", "Gerencia", 48), ("zona", "Zona", 18)),
+    (("organizacion", "Organización", 48),
+     ("puesto", "Puesto de trabajo", 48)),
 )
+
+# lista plana de campos, para leer y escribir los datos de la persona
+CAMPOS_PLANOS = [(clave, etiqueta, ancho)
+                 for fila in CAMPOS for clave, etiqueta, ancho in fila]
 
 
 def fecha_visible(valor):
@@ -58,13 +59,16 @@ def crear(frame, st):
 
     ficha = tarjeta(frame, "Datos de la persona")
     ficha.pack(fill="x", padx=12, pady=6)
-    for clave, etiqueta, ancho, fila, col in CAMPOS:
-        tk.Label(ficha, text=etiqueta, bg=COLOR_TARJETA, width=18, anchor="w",
-                 font=FONT_NORMAL).grid(row=fila, column=col, sticky="w",
-                                        padx=(8, 4), pady=3)
-        var = st["vars"].setdefault(clave, tk.StringVar())
-        tk.Entry(ficha, textvariable=var, width=ancho).grid(
-            row=fila, column=col + 1, sticky="w", padx=(0, 18), pady=3)
+    for fila in CAMPOS:
+        linea = tk.Frame(ficha, bg=COLOR_TARJETA)
+        linea.pack(fill="x", anchor="w", pady=3)
+        for clave, etiqueta, ancho in fila:
+            grupo = tk.Frame(linea, bg=COLOR_TARJETA)
+            grupo.pack(side="left", padx=(8, 22))
+            tk.Label(grupo, text=etiqueta, bg=COLOR_TARJETA, anchor="w",
+                     font=FONT_NORMAL).pack(side="left", padx=(0, 6))
+            var = st["vars"].setdefault(clave, tk.StringVar())
+            tk.Entry(grupo, textvariable=var, width=ancho).pack(side="left")
 
     fecha = tarjeta(frame, "Entrevista")
     fecha.pack(fill="x", padx=12, pady=6)
@@ -107,7 +111,7 @@ def limpiar_previas(st):
 
 
 def _fijar(st, datos):
-    for clave, *_ in CAMPOS:
+    for clave, _etiqueta, _ancho in CAMPOS_PLANOS:
         st["vars"].setdefault(clave, tk.StringVar()).set(datos.get(clave) or "")
     st["vars"]["mes_snapshot"] = getattr(st["vars"].get("mes_snapshot"),
                                          "set", lambda v: None)("")
@@ -131,7 +135,7 @@ def buscar(st):
             "Se puede cargar a mano con «Carga manual».")
         st["vars"]["busqueda"].set("")
         return
-    for clave, *_ in CAMPOS:
+    for clave, _etiqueta, _ancho in CAMPOS_PLANOS:
         st["vars"].setdefault(clave, tk.StringVar()).set(datos.get(clave) or "")
     st["vars"]["fecha_nacimiento"].set(
         fecha_visible(st["vars"]["fecha_nacimiento"].get()))
@@ -151,7 +155,8 @@ def modo_manual(st):
 
 
 def datos_persona(st):
-    datos = {clave: st["vars"][clave].get().strip() for clave, *_ in CAMPOS}
+    datos = {clave: st["vars"][clave].get().strip()
+             for clave, _etiqueta, _ancho in CAMPOS_PLANOS}
     datos["mes_snapshot"] = st.get("mes_snapshot", tk.StringVar()).get()
     datos["fecha_entrevista"] = st["fecha_eval"].get().strip()
     return datos
@@ -159,7 +164,7 @@ def datos_persona(st):
 
 def poner_persona(st, datos):
     """Carga una evaluación existente en la pantalla."""
-    for clave, *_ in CAMPOS:
+    for clave, _etiqueta, _ancho in CAMPOS_PLANOS:
         st["vars"].setdefault(clave, tk.StringVar()).set(datos.get(clave) or "")
     st["vars"]["fecha_nacimiento"].set(
         fecha_visible(st["vars"]["fecha_nacimiento"].get()))
@@ -183,18 +188,31 @@ def cargar_previas(st):
     filas = [f for f in filas
              if (sobre and (f.get("sobre") or "") == sobre)
              or (not sobre and dni and (f.get("dni") or "") == dni)]
+    orden = []
     for f in filas:
-        iid = st["arbol_previas"].insert("", "end", values=(
-            f["fecha_entrevista"], "Evaluación",
-            db.ETIQUETA_ESTADO.get(f["estado"], f["estado"]),
-            ", ".join(nombre_corto(c) for c in f["solicitadas"])))
-        st["_previas"][iid] = {"tipo": "evaluacion", "id": f["id"]}
+        orden.append({
+            "fecha": f["fecha_entrevista"],
+            "valores": (f["fecha_entrevista"], "Evaluación",
+                        db.ETIQUETA_ESTADO.get(f["estado"], f["estado"]),
+                        ", ".join(nombre_corto(c) for c in f["solicitadas"])),
+            "detalle": {"tipo": "evaluacion", "id": f["id"]},
+            "tags": (),
+        })
     if sobre:
         for e in db.eventos_de(sobre):
-            iid = st["arbol_previas"].insert("", "end", values=(
-                e["fecha"], "Evento", e["tipo"],
-                (e.get("detalle") or "").replace("\n", " ")[:120]), tags=("evento",))
-            st["_previas"][iid] = {"tipo": "evento", "id": e["id"]}
+            orden.append({
+                "fecha": e["fecha"],
+                "valores": (e["fecha"], "Evento", e["tipo"],
+                            (e.get("detalle") or "").replace("\n", " ")[:120]),
+                "detalle": {"tipo": "evento", "id": e["id"]},
+                "tags": ("evento",),
+            })
+    orden.sort(key=lambda r: (r["fecha"][-4:], r["fecha"][3:5], r["fecha"][:2]),
+               reverse=True)
+    for r in orden:
+        iid = st["arbol_previas"].insert("", "end", values=r["valores"],
+                                        tags=r["tags"])
+        st["_previas"][iid] = r["detalle"]
     if not st["_previas"]:
         st["lbl_previas_vacio"] = ayuda(
             st["f_previas"], "Sin evaluaciones ni eventos anteriores.")
