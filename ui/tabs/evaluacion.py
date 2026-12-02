@@ -44,9 +44,6 @@ def crear(frame, st):
     st["arbol_izq"].pack(fill="x", pady=(2, 4))
     st["panel_items"] = tk.Frame(izquierda, bg=COLOR_TARJETA)
     st["panel_items"].pack(fill="both", expand=True)
-    ayuda(izquierda, "Clic en un nodo para incluirlo. PT15 e Izaje abren su lista "
-                     "de habilitaciones.", wraplength=520).pack(anchor="w",
-                                                               pady=(4, 0))
 
     derecha = tarjeta(cuerpo, "2 · Resultado por nodo")
     derecha.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
@@ -110,10 +107,9 @@ def _arbol(parent, modo, st):
                                     else (COLOR_NA, "white"))
                 texto = NODOS[nodo]["nombre"]
                 if letra:
-                    texto += f"  ·  {letra}" + (" prop." if derivado else "")
+                    texto += f"  ·  {letra}"
                     if estados[nodo].get("conflicto"):
                         texto += " ⚠"
-                    texto += ""
                 else:
                     texto += "  ·  —"
                 _boton_nodo(parent, nodo, texto, color, tinta,
@@ -141,16 +137,13 @@ def _aspecto_solicitado(st, nodo):
 
 def _leyenda(parent):
     marco = tk.Frame(parent, bg=COLOR_TARJETA)
-    marco.pack(fill="x", pady=(6, 0))
+    marco.pack(fill="x", pady=(8, 0))
     for color, texto in ((COLOR_A, "Apto"), (COLOR_A_DERIVADO, "Apto por propagación"),
                          (COLOR_NA, "No apto"), (COLOR_NA_DERIVADO, "No apto por propagación"),
                          (COLOR_NEUTRO, "Indeterminado")):
         tk.Label(marco, text="  ", bg=color, bd=1, relief="solid").pack(side="left")
         tk.Label(marco, text=texto, bg=COLOR_TARJETA, fg=COLOR_TEXTO_SEC,
-                 font=FONT_NODO_CHICO).pack(side="left", padx=(2, 8))
-    ayuda(parent, "Clic: verde → rojo → sin marcar. El verde baja y el rojo sube; "
-                  "si hay contradicción, se pide quitar la marca que la provoca.",
-          wraplength=520).pack(anchor="w", pady=(4, 0))
+                 font=FONT_NODO_CHICO).pack(side="left", padx=(2, 10))
 
 
 def _refrescar_todo(st):
@@ -174,23 +167,21 @@ def _panel_items(st):
     st["chk_items"] = {}
     seleccionado = st.get("nodo_abierto")
     if not seleccionado:
-        nodos = [n for n in NODOS if len(informadas_de(n)) > 1]
-        ayuda(st["panel_items"],
-              "Las habilitaciones de " + ", ".join(NODOS[n]["nombre"] for n in nodos)
-              + " se eligen al hacer clic en el nodo.").pack(anchor="w", padx=6,
-                                                            pady=(6, 0))
         return
     tk.Label(st["panel_items"],
              text=f"Habilitaciones de {NODOS[seleccionado]['nombre']}",
              bg=COLOR_TARJETA, fg=COLOR_ACENTO,
-             font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=6, pady=(4, 2))
-    for clave, nombre, _rol in informadas_de(seleccionado):
+             font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=8, pady=(6, 4))
+    grilla = tk.Frame(st["panel_items"], bg=COLOR_TARJETA)
+    grilla.pack(fill="x", padx=6)
+    for i, (clave, nombre, _rol) in enumerate(informadas_de(seleccionado)):
         var = tk.BooleanVar(value=clave in st["solicitadas"])
-        chk = tk.Checkbutton(st["panel_items"], text=nombre, variable=var,
+        chk = tk.Checkbutton(grilla, text=nombre, variable=var,
                              bg=COLOR_TARJETA, anchor="w", font=FONT_NORMAL,
+                             padx=2, pady=2,
                              command=lambda c=clave, v=var: _marcar_item(st, c,
                                                                          v.get()))
-        chk.pack(anchor="w", padx=12)
+        chk.grid(row=i // 2, column=i % 2, sticky="w", padx=(6, 18), pady=2)
         st["chk_items"][clave] = var
 
 
@@ -335,10 +326,7 @@ def guardar(st, estado):
     datos["evaluador"] = st.get("evaluador_nombre", "")
     datos["matricula"] = st.get("evaluador_matricula", "")
     datos["usuario_windows"] = st.get("usuario", "")
-    datos["indicaciones"] = st.get("indicaciones", tk.StringVar()).get().strip()
-    datos["observaciones"] = st.get("observaciones", tk.StringVar()).get().strip()
-    datos["observ_confidenciales"] = st.get(
-        "observ_confidenciales", tk.StringVar()).get().strip()
+    datos.update(st["textos_actuales"]() if st.get("textos_actuales") else {})
     datos["rectifica_a"] = st.get("rectifica_a")
 
     try:
@@ -348,6 +336,9 @@ def guardar(st, estado):
         messagebox.showerror("Base de datos", f"No se pudo guardar:\n{e}")
         return
     st["evaluacion_id"] = nuevo
+    st["estado_eval"] = estado
+    if st.get("aplicar_seguimiento"):
+        st["aplicar_seguimiento"]()
     if st.get("al_guardar"):
         st["al_guardar"](nuevo, estado)
     _refrescar_todo(st)
@@ -361,23 +352,28 @@ def marcar_ausente(st):
     datos = _validar_persona(st)
     if not datos:
         return
-    if not messagebox.askyesno(
-            "Marcar ausente",
-            "¿Confirmar que la persona no se presentó?\n\n"
-            "Queda registrada como ausente, para la métrica de presentismo.",
-            parent=st["root"]):
+    aviso = ("¿Confirmar que la persona no se presentó?\n\n"
+             "Queda registrada como ausente, para la métrica de presentismo.")
+    if st.get("marcas"):
+        aviso += ("\n\nLos resultados cargados se descartan: si estuvo ausente, "
+                  "no hubo evaluación.")
+    if not messagebox.askyesno("Marcar ausente", aviso, parent=st["root"]):
         return
+    st["marcas"] = {}
     datos["evaluador"] = st.get("evaluador_nombre", "")
     datos["matricula"] = st.get("evaluador_matricula", "")
     datos["usuario_windows"] = st.get("usuario", "")
     datos["rectifica_a"] = None
     try:
-        nuevo = db.guardar_evaluacion(datos, st["solicitadas"], st["marcas"],
+        nuevo = db.guardar_evaluacion(datos, st["solicitadas"], {},
                                       st.get("evaluacion_id"), "AUSENTE")
     except Exception as e:
         messagebox.showerror("Base de datos", f"No se pudo guardar:\n{e}")
         return
     st["evaluacion_id"] = nuevo
+    st["estado_eval"] = "AUSENTE"
+    if st.get("al_guardar"):
+        st["al_guardar"](nuevo, "AUSENTE")
     _refrescar_todo(st)
     set_status(st, f"Evaluación N°{nuevo} marcada como ausente.")
 

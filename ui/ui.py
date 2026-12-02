@@ -105,8 +105,6 @@ def iniciar_app():
     tk.Button(status, text="Abrir carpeta", font=FONT_SUB, bg=COLOR_TARJETA,
               fg=COLOR_ACENTO, bd=0, cursor="hand2",
               command=_abrir_carpeta).pack(side="right", padx=(8, 0))
-    tk.Label(status, text=f"Datos: {DB_DIR}", font=FONT_SUB,
-             bg=COLOR_TARJETA, fg=COLOR_TEXTO_SEC).pack(side="right", padx=(8, 0))
 
     contenedor = tk.Frame(root, bg=COLOR_FONDO)
     contenedor.grid(row=1, column=0, sticky="nsew", padx=10, pady=(8, 4))
@@ -133,6 +131,8 @@ def iniciar_app():
     historial.crear(f4, st)
 
     st["datos_persona"] = lambda: identificacion.datos_persona(st)
+    st["textos_actuales"] = lambda: resultado.textos_actuales(st)
+    st["aplicar_seguimiento"] = lambda: resultado.aplicar_seguimiento(st)
     st["al_guardar"] = lambda nuevo, estado: _al_guardar(nuevo, estado)
     st["al_cargar"] = lambda ev: _al_cargar(ev)
     _actualizar_encabezado()

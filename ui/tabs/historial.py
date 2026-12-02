@@ -50,9 +50,6 @@ def crear(frame, st):
     tk.Checkbutton(filtros, text="Incluir descartadas y eliminadas",
                    variable=st["h_desc"], bg=COLOR_TARJETA).grid(
         row=1, column=3, columnspan=3, sticky="w", padx=(4, 4), pady=(4, 2))
-    tk.Button(filtros, text="Filtrar", bg="#1a5276", fg="white", bd=0,
-              padx=12, pady=2, cursor="hand2",
-              command=lambda: refrescar(st)).grid(row=0, column=8, padx=8)
     tk.Button(filtros, text="Limpiar", bd=0, cursor="hand2",
               command=lambda: limpiar_filtros(st)).grid(row=0, column=9)
 
@@ -90,6 +87,10 @@ def crear(frame, st):
                   cursor="hand2", command=comando).pack(side="left", padx=3)
     ayuda(pie, "Las filas en amarillo son eventos; las verdes, personas con "
                "seguimiento activo.").pack(side="right")
+
+    # Los filtros se aplican solos: al escribir o al elegir una opción.
+    for var in (st["h_texto"], st["h_estado"], st["h_seg"], st["h_desc"]):
+        var.trace_add("write", lambda *_: refrescar(st))
 
 
 def limpiar_filtros(st):
@@ -160,7 +161,6 @@ def refrescar(st):
             f["fecha"], f["tipo"], f["legajo"], f["nombre"], f["detalle"],
             f["solicitadas"]), tags=etiquetas)
         st["_hist"][iid] = f
-    set_status(st, f"{len(filas)} registro(s) en el historial.")
 
 
 def _seleccion(st):
@@ -182,23 +182,7 @@ def abrir_seleccion(st):
 
 
 def _ver_evento(st, f):
-    eventos = [e for e in db.eventos_de(f["legajo"]) if e["id"] == f["id"]]
-    if not eventos:
-        return
-    e = eventos[0]
-    top = tk.Toplevel(st["root"])
-    top.title("Evento")
-    marco = tarjeta(top, f"{e['tipo']} · {e['fecha']}")
-    marco.pack(padx=12, pady=10, fill="both")
-    tk.Label(marco, text=f"{e.get('apellido_nombre') or ''} · legajo "
-                         f"{e.get('sobre') or ''}", bg=COLOR_TARJETA,
-             fg="#1a5276", font=FONT_BOLD).pack(anchor="w")
-    tk.Label(marco, text=f"Registrado por {e.get('autor') or '-'}",
-             bg=COLOR_TARJETA, fg="#5f6368",
-             font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 6))
-    tk.Message(marco, text=e.get("detalle") or "", width=520,
-               bg=COLOR_TARJETA, font=FONT_NORMAL).pack(anchor="w")
-    tk.Button(top, text="Cerrar", command=top.destroy).pack(pady=(0, 10))
+    dialogs.detalle_evento(st["root"], f["id"])
 
 
 def rectificar_seleccion(st):

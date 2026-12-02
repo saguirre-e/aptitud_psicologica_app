@@ -40,7 +40,7 @@ NODOS = {
     "bt1": {"nombre": "BT1", "detalle": "Operario de BT", "roles": ["BT1"]},
     "ata": {"nombre": "ATA", "detalle": "Auxiliar de AT", "roles": ["ATA"]},
     "mta": {"nombre": "MTA", "detalle": "Auxiliar de MT", "roles": ["MTA"]},
-    "izaje": {"nombre": "Izaje", "detalle": "Izaje, elevación y maquinaria",
+    "izaje": {"nombre": "Izaje + Minicargador", "detalle": "Izaje, elevación y maquinaria",
               "roles": []},
 }
 

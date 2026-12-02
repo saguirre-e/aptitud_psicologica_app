@@ -1,18 +1,34 @@
 """Pestaña 1: identificación de la persona y evaluaciones anteriores."""
 import tkinter as tk
 from datetime import date
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
-from config.settings import (COLOR_ACENTO, COLOR_FONDO, COLOR_TARJETA,
-                             COLOR_TEXTO_SEC, FONT_BOLD, FONT_NORMAL)
+from config.settings import (COLOR_ACENTO, COLOR_EVENTO, COLOR_FONDO,
+                             COLOR_TARJETA, FONT_BOLD, FONT_NORMAL)
 from database import db
 from database.snapshot_loader import buscar_por_dni, buscar_por_sobre, mes_vigente
+from dominio.catalogo import nombre_corto
 from ui.styles import ayuda, set_status, tarjeta
 
-CAMPOS = (("apellido_nombre", "Apellido y nombre"), ("sobre", "Legajo"),
-          ("dni", "DNI"), ("fecha_nacimiento", "Fecha de nacimiento"),
-          ("edad", "Edad"), ("gerencia", "Gerencia"), ("zona", "Zona"),
-          ("organizacion", "Organización"), ("puesto", "Puesto de trabajo"))
+CAMPOS = (
+    ("apellido_nombre", "Apellido y nombre", 38, 0, 0),
+    ("sobre", "Legajo", 12, 0, 2),
+    ("dni", "DNI", 14, 0, 4),
+    ("fecha_nacimiento", "Fecha de nacimiento", 14, 1, 0),
+    ("edad", "Edad", 6, 1, 2),
+    ("gerencia", "Gerencia", 46, 2, 0),
+    ("zona", "Zona", 18, 2, 2),
+    ("organizacion", "Organización", 46, 3, 0),
+    ("puesto", "Puesto de trabajo", 46, 3, 2),
+)
+
+
+def fecha_visible(valor):
+    """Convierte 1988-08-20 (padrón) a 20/08/1988 (uso local)."""
+    valor = (valor or "").strip()
+    if len(valor) == 10 and valor[4] == "-" and valor[7] == "-":
+        return f"{valor[8:10]}/{valor[5:7]}/{valor[0:4]}"
+    return valor
 
 
 def crear(frame, st):
@@ -42,40 +58,56 @@ def crear(frame, st):
 
     ficha = tarjeta(frame, "Datos de la persona")
     ficha.pack(fill="x", padx=12, pady=6)
-    for i, (clave, etiqueta) in enumerate(CAMPOS):
+    for clave, etiqueta, ancho, fila, col in CAMPOS:
         tk.Label(ficha, text=etiqueta, bg=COLOR_TARJETA, width=18, anchor="w",
-                 font=FONT_NORMAL).grid(row=i // 3, column=(i % 3) * 2,
-                                        sticky="w", padx=(8, 4), pady=3)
+                 font=FONT_NORMAL).grid(row=fila, column=col, sticky="w",
+                                        padx=(8, 4), pady=3)
         var = st["vars"].setdefault(clave, tk.StringVar())
-        tk.Entry(ficha, textvariable=var, width=24).grid(
-            row=i // 3, column=(i % 3) * 2 + 1, sticky="w", padx=(0, 18), pady=3)
+        tk.Entry(ficha, textvariable=var, width=ancho).grid(
+            row=fila, column=col + 1, sticky="w", padx=(0, 18), pady=3)
 
     fecha = tarjeta(frame, "Entrevista")
     fecha.pack(fill="x", padx=12, pady=6)
-    tk.Label(fecha, text="Fecha de la entrevista", bg=COLOR_TARJETA).grid(
+    tk.Label(fecha, text="Fecha de la evaluación", bg=COLOR_TARJETA).grid(
         row=0, column=0, sticky="w", padx=8, pady=4)
     st["fecha_eval"] = tk.StringVar(value=date.today().strftime("%d/%m/%Y"))
     tk.Entry(fecha, textvariable=st["fecha_eval"], width=14).grid(
         row=0, column=1, sticky="w", padx=6)
-    tk.Label(fecha, text="El certificado se emite con esta fecha.",
-             bg=COLOR_TARJETA, fg=COLOR_TEXTO_SEC,
-             font=("Segoe UI", 9)).grid(row=0, column=2, sticky="w", padx=8)
 
-    previas = tarjeta(frame, "Evaluaciones anteriores")
-    previas.pack(fill="both", expand=True, padx=12, pady=(6, 10))
+    previas = tarjeta(frame, "Historial de la persona")
+    previas.pack(fill="x", padx=12, pady=(6, 10))
     st["f_previas"] = previas
-    ayuda(previas, "Al abrir una evaluación anterior, se puede consultar, "
-                   "rectificar o reutilizar los resultados.").pack(anchor="w",
-                                                                  padx=6)
+    st["arbol_previas"] = ttk.Treeview(
+        previas, columns=("fecha", "tipo", "detalle", "habilitaciones"),
+        show="headings", height=4)
+    for col, titulo, ancho in (("fecha", "Fecha", 90), ("tipo", "Tipo", 90),
+                               ("detalle", "Estado / evento", 160),
+                               ("habilitaciones", "Habilitaciones", 520)):
+        st["arbol_previas"].heading(col, text=titulo)
+        st["arbol_previas"].column(col, width=ancho, anchor="w")
+    st["arbol_previas"].pack(fill="x", pady=(2, 4))
+    st["arbol_previas"].bind("<Double-1>", lambda e: ver_detalle(st))
+    st["arbol_previas"].tag_configure("evento", background=COLOR_EVENTO)
+    st["_previas"] = {}
+    tk.Button(previas, text="Ver detalle", bd=0, cursor="hand2",
+              command=lambda: ver_detalle(st)).pack(side="left")
+    tk.Button(previas, text="Ver historial completo", bd=0, cursor="hand2",
+              command=lambda: st["notebook"].select(3)).pack(side="left",
+                                                             padx=8)
 
 
 def limpiar_previas(st):
-    for w in st["f_previas"].winfo_children()[1:]:
-        w.destroy()
+    arbol = st.get("arbol_previas")
+    if arbol is not None:
+        arbol.delete(*arbol.get_children())
+    vacio = st.pop("lbl_previas_vacio", None)
+    if vacio is not None:
+        vacio.destroy()
+    st["_previas"] = {}
 
 
 def _fijar(st, datos):
-    for clave, _ in CAMPOS:
+    for clave, *_ in CAMPOS:
         st["vars"].setdefault(clave, tk.StringVar()).set(datos.get(clave) or "")
     st["vars"]["mes_snapshot"] = getattr(st["vars"].get("mes_snapshot"),
                                          "set", lambda v: None)("")
@@ -99,8 +131,10 @@ def buscar(st):
             "Se puede cargar a mano con «Carga manual».")
         st["vars"]["busqueda"].set("")
         return
-    for clave, _ in CAMPOS:
+    for clave, *_ in CAMPOS:
         st["vars"].setdefault(clave, tk.StringVar()).set(datos.get(clave) or "")
+    st["vars"]["fecha_nacimiento"].set(
+        fecha_visible(st["vars"]["fecha_nacimiento"].get()))
     st.setdefault("mes_snapshot", tk.StringVar()).set(datos.get("mes_snapshot") or "")
     st["modo"].set("padron")
     if st["lbl_modo"]:
@@ -117,7 +151,7 @@ def modo_manual(st):
 
 
 def datos_persona(st):
-    datos = {clave: st["vars"][clave].get().strip() for clave, _ in CAMPOS}
+    datos = {clave: st["vars"][clave].get().strip() for clave, *_ in CAMPOS}
     datos["mes_snapshot"] = st.get("mes_snapshot", tk.StringVar()).get()
     datos["fecha_entrevista"] = st["fecha_eval"].get().strip()
     return datos
@@ -125,8 +159,10 @@ def datos_persona(st):
 
 def poner_persona(st, datos):
     """Carga una evaluación existente en la pantalla."""
-    for clave, _ in CAMPOS:
+    for clave, *_ in CAMPOS:
         st["vars"].setdefault(clave, tk.StringVar()).set(datos.get(clave) or "")
+    st["vars"]["fecha_nacimiento"].set(
+        fecha_visible(st["vars"]["fecha_nacimiento"].get()))
     st.setdefault("mes_snapshot", tk.StringVar()).set(datos.get("mes_snapshot") or "")
     st["fecha_eval"].set(datos.get("fecha_entrevista") or
                          date.today().strftime("%d/%m/%Y"))
@@ -137,7 +173,7 @@ def poner_persona(st, datos):
 
 
 def cargar_previas(st):
-    """Lista las evaluaciones anteriores de la persona identificada."""
+    """Historial de solo lectura: evaluaciones y eventos de la persona."""
     limpiar_previas(st)
     sobre = st["vars"]["sobre"].get().strip()
     dni = st["vars"]["dni"].get().strip()
@@ -147,22 +183,38 @@ def cargar_previas(st):
     filas = [f for f in filas
              if (sobre and (f.get("sobre") or "") == sobre)
              or (not sobre and dni and (f.get("dni") or "") == dni)]
-    if not filas:
-        ayuda(st["f_previas"], "Sin evaluaciones anteriores.").pack(
-            anchor="w", padx=6)
-        return
     for f in filas:
-        fila = tk.Frame(st["f_previas"], bg=COLOR_TARJETA)
-        fila.pack(fill="x", padx=4, pady=1)
-        txt = (f"{f['fecha_entrevista']} · N°{f['id']} · "
-               f"{db.ETIQUETA_ESTADO.get(f['estado'], f['estado'])} · "
-               f"{len(f['solicitadas'])} habilitación(es)")
-        tk.Label(fila, text=txt, bg=COLOR_TARJETA, font=FONT_NORMAL,
-                 anchor="w").pack(side="left", fill="x", expand=True)
-        tk.Button(fila, text="Abrir", bd=0, padx=8,
-                  command=lambda i=f["id"]: abrir(st, i)).pack(side="left")
-        tk.Button(fila, text="Rectificar", bd=0, padx=8,
-                  command=lambda i=f["id"]: rectificar(st, i)).pack(side="left")
+        iid = st["arbol_previas"].insert("", "end", values=(
+            f["fecha_entrevista"], "Evaluación",
+            db.ETIQUETA_ESTADO.get(f["estado"], f["estado"]),
+            ", ".join(nombre_corto(c) for c in f["solicitadas"])))
+        st["_previas"][iid] = {"tipo": "evaluacion", "id": f["id"]}
+    if sobre:
+        for e in db.eventos_de(sobre):
+            iid = st["arbol_previas"].insert("", "end", values=(
+                e["fecha"], "Evento", e["tipo"],
+                (e.get("detalle") or "").replace("\n", " ")[:120]), tags=("evento",))
+            st["_previas"][iid] = {"tipo": "evento", "id": e["id"]}
+    if not st["_previas"]:
+        st["lbl_previas_vacio"] = ayuda(
+            st["f_previas"], "Sin evaluaciones ni eventos anteriores.")
+        st["lbl_previas_vacio"].pack(anchor="w", padx=6, pady=(2, 4))
+
+
+def ver_detalle(st):
+    """Modal de solo lectura con el detalle de la fila elegida."""
+    sel = st["arbol_previas"].selection()
+    if not sel:
+        messagebox.showinfo("Historial", "Seleccione una fila.")
+        return
+    ref = st["_previas"].get(sel[0])
+    if not ref:
+        return
+    from ui import dialogs
+    if ref["tipo"] == "evento":
+        dialogs.detalle_evento(st["root"], ref["id"])
+    else:
+        dialogs.detalle_evaluacion(st["root"], ref["id"])
 
 
 def abrir(st, evaluacion_id):

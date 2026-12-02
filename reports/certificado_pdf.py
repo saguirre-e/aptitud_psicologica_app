@@ -39,6 +39,14 @@ def _fecha(txt):
         return None
 
 
+def _fecha_nac(valor):
+    """Muestra 20/08/1988 aunque el dato venga como 1988-08-20."""
+    valor = (valor or "").strip()
+    if len(valor) == 10 and valor[4] == "-" and valor[7] == "-":
+        return f"{valor[8:10]}/{valor[5:7]}/{valor[0:4]}"
+    return valor
+
+
 def filas_certificado(ev):
     """(nombre, letra, vigencia_meses, vence) por habilitación solicitada."""
     estados = estado_nodos(ev["marcas"])
@@ -82,32 +90,32 @@ def generar_pdf(evaluacion_id):
         estilos = getSampleStyleSheet()
         fn, fnb = _fuentes()
         titulo = ParagraphStyle("Titulo", parent=estilos["Title"], fontName=fnb,
-                                fontSize=16, spaceAfter=1 * mm, leading=19)
-        subt = ParagraphStyle("Subt", parent=estilos["Normal"], fontName=fn,
-                              fontSize=10, textColor=colors.HexColor("#5f6368"),
-                              spaceAfter=3 * mm)
+                                fontSize=16, spaceAfter=3 * mm)
+        rectifica = ParagraphStyle("Rectifica", parent=estilos["Normal"],
+                                   fontName=fn, fontSize=9,
+                                   textColor=colors.HexColor("#7a4a00"),
+                                   spaceAfter=1 * mm)
         h2 = ParagraphStyle("H2", parent=estilos["Heading2"], fontName=fnb,
-                            fontSize=11.5, spaceBefore=4 * mm, spaceAfter=1.5 * mm,
-                            textColor=colors.HexColor("#1a5276"))
+                            fontSize=12, spaceBefore=3 * mm, spaceAfter=2 * mm)
         normal = ParagraphStyle("N", parent=estilos["Normal"], fontName=fn,
                                 fontSize=9.5, leading=12)
         th = ParagraphStyle("TH", parent=estilos["Normal"], fontName=fnb,
                             fontSize=9.5, leading=12)
 
-        doc = SimpleDocTemplate(ruta, pagesize=A4, leftMargin=14 * mm,
-                                rightMargin=14 * mm, topMargin=12 * mm,
-                                bottomMargin=12 * mm)
-        partes = [
-            Paragraph("CERTIFICADO DE APTITUD PSICOLÓGICA", titulo),
-            Paragraph("Centro Preventivo de Salud Ocupacional (CePSO)", subt),
-        ]
+        doc = SimpleDocTemplate(ruta, pagesize=A4, leftMargin=12 * mm,
+                                rightMargin=12 * mm, topMargin=10 * mm,
+                                bottomMargin=10 * mm)
+        partes = [Paragraph("CERTIFICADO DE APTITUD PSICOLÓGICA", titulo)]
+        if ev.get("rectifica_a"):
+            partes.append(Paragraph(
+                f"Rectifica a la evaluación N° {ev['rectifica_a']}", rectifica))
 
         def fila(k, v):
             return [Paragraph(f"<b>{k}</b>", normal),
-                    Paragraph(str(v or "-"), normal)]
+                    Paragraph(str(v or "—"), normal)]
 
-        def caja(rows, ancho=125):
-            return Table(rows, colWidths=[45 * mm, ancho * mm],
+        def caja(rows, ancho=138):
+            return Table(rows, colWidths=[48 * mm, ancho * mm],
                          style=TableStyle([
                              ("VALIGN", (0, 0), (-1, -1), "TOP"),
                              ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
@@ -117,7 +125,7 @@ def generar_pdf(evaluacion_id):
             Paragraph("Datos personales", h2),
             caja([fila("Apellido y Nombre", ev["apellido_nombre"]),
                   fila("Legajo", ev["sobre"]), fila("DNI", ev["dni"]),
-                  fila("Fecha de Nacimiento", ev["fecha_nacimiento"]),
+                  fila("Fecha de Nacimiento", _fecha_nac(ev["fecha_nacimiento"])),
                   fila("Edad", ev["edad"])])]))
         if ev.get("gerencia") or ev.get("organizacion"):
             partes.append(KeepTogether([
@@ -140,7 +148,7 @@ def generar_pdf(evaluacion_id):
                           Paragraph(f["vence"], normal)])
             if f["letra"] in COLOR_LETRA:
                 estilos_celda[len(datos) - 1] = COLOR_LETRA[f["letra"]]
-        tabla = Table(datos, colWidths=[86 * mm, 40 * mm, 24 * mm, 26 * mm],
+        tabla = Table(datos, colWidths=[88 * mm, 48 * mm, 24 * mm, 24 * mm],
                       style=TableStyle([
                           ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
                           ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -164,10 +172,11 @@ def generar_pdf(evaluacion_id):
         mat = ev["matricula"] or ""
         texto_mp = mat if mat.upper().startswith("MP") else f"MP {mat}"
         partes.append(KeepTogether([
-            Spacer(1, 18 * mm),
+            Spacer(1, 16 * mm),
             HRFlowable(width="45%", thickness=1, hAlign="LEFT", spaceAfter=3 * mm),
             Paragraph(f"{ev['evaluador']}<br/>{texto_mp}<br/>"
-                      f"Fecha de la entrevista: {ev['fecha_entrevista']}", normal)]))
+                      f"Fecha de la evaluación: {ev['fecha_entrevista']}",
+                      normal)]))
 
         doc.build(partes)
         log(f"Certificado generado, evaluación {evaluacion_id}: {ruta}")

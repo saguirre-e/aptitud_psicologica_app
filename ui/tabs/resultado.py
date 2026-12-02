@@ -39,7 +39,7 @@ def crear(frame, st):
     st["seg_var"] = tk.BooleanVar()
     tk.Checkbutton(seg, text="Requiere seguimiento", variable=st["seg_var"],
                    bg=COLOR_TARJETA, font=FONT_NORMAL,
-                   command=lambda: _toggle_seguimiento(st)).pack(side="left")
+                   command=lambda: _marcar_seguimiento(st)).pack(side="left")
     tk.Button(seg, text="Agregar evento", bd=0, fg=COLOR_ACENTO,
               bg=COLOR_TARJETA, cursor="hand2",
               command=lambda: _evento(st)).pack(side="left", padx=8)
@@ -63,8 +63,6 @@ def crear(frame, st):
               command=lambda: _abrir_adjunto(st)).pack(side="left", padx=6)
     tk.Button(fila_adj, text="Quitar", bd=0, cursor="hand2",
               command=lambda: _quitar_adjunto(st)).pack(side="left")
-    ayuda(adj, "Se copian a la carpeta de datos del CePSO, no al respaldo de la "
-               "base.", wraplength=380).pack(anchor="w")
 
     der = tarjeta(cuerpo, "Indicaciones y observaciones")
     der.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
@@ -83,12 +81,10 @@ def crear(frame, st):
 
     pie = tk.Frame(frame, bg=COLOR_FONDO)
     pie.pack(fill="x", padx=12, pady=(0, 8))
-    tk.Button(pie, text="Guardar indicaciones y observaciones", bd=0, padx=12,
-              pady=4, command=lambda: guardar_campos(st)).pack(side="left")
     st["btn_cert"] = tk.Button(pie, text="Generar certificado", bg=COLOR_ACENTO,
                                fg="white", bd=0, padx=14, pady=4,
                                command=lambda: generar_certificado(st))
-    st["btn_cert"].pack(side="left", padx=8)
+    st["btn_cert"].pack(side="left")
     st["btn_ver"] = tk.Button(pie, text="Abrir certificado", bd=0, padx=12,
                               pady=4, command=lambda: abrir_certificado(st))
     st["btn_ver"].pack(side="left")
@@ -126,6 +122,14 @@ def _textos(st):
             "observ_confidenciales": st["txt_conf"].get("1.0", "end").strip()}
 
 
+def textos_actuales(st):
+    """Los textos de esta pestaña, para guardarlos con la evaluación."""
+    try:
+        return _textos(st)
+    except Exception:
+        return {}
+
+
 def refrescar(st):
     for w in st["f_resultado"].winfo_children():
         w.destroy()
@@ -155,11 +159,23 @@ def refrescar(st):
         text=f"Estado: {db.ETIQUETA_ESTADO.get(estado, 'sin guardar')}",
         fg=COLOR_ACENTO)
     activo = db.seguimiento_activo(_sobre(st)) if _sobre(st) else None
-    st["seg_var"].set(bool(activo))
-    st["lbl_seg"].config(
-        text=(f"Seguimiento abierto el {activo['abierto_en']}." if activo else
-              "Sin seguimiento activo. Marcarlo abre un caso en la ficha de la "
-              "persona.") if _sobre(st) else "Identifique a la persona primero.")
+    pendiente = st.get("seg_pendiente")
+    if pendiente is None:
+        st["seg_var"].set(bool(activo))
+    else:
+        st["seg_var"].set(bool(pendiente))
+    if not _sobre(st):
+        texto = "Identifique a la persona primero."
+    elif pendiente is True and not activo:
+        texto = "Se activará el seguimiento al guardar la evaluación."
+    elif pendiente is False and activo:
+        texto = "Se cerrará el seguimiento al guardar la evaluación."
+    elif activo:
+        texto = (f"Seguimiento abierto el {activo['abierto_en']}. Los eventos se "
+                 "consultan en el historial de la persona.")
+    else:
+        texto = "Sin seguimiento activo."
+    st["lbl_seg"].config(text=texto)
     _cargar_textos(st)
     _cargar_adjuntos(st)
     puede = estado == "CERRADA"
@@ -235,25 +251,29 @@ def _quitar_adjunto(st):
     _cargar_adjuntos(st)
 
 
-def _toggle_seguimiento(st):
-    sobre = _sobre(st)
-    if not sobre:
+def _marcar_seguimiento(st):
+    """Sólo marca la intención: se aplica al guardar la evaluación."""
+    if not _sobre(st):
         st["seg_var"].set(False)
         messagebox.showwarning("Seguimiento", "Identifique a la persona primero.")
         return
+    st["seg_pendiente"] = bool(st["seg_var"].get())
+    refrescar(st)
+
+
+def aplicar_seguimiento(st):
+    """Aplica el cambio pendiente del checkbox. Se llama al guardar."""
+    if st.get("seg_pendiente") is None:
+        return
+    sobre = _sobre(st)
     activo = db.seguimiento_activo(sobre)
-    if st["seg_var"].get() and not activo:
+    if st["seg_pendiente"] and not activo:
         datos = st["datos_persona"]()
         db.abrir_seguimiento(sobre, datos.get("dni"), datos.get("apellido_nombre"),
                              motivo="Marcado en la evaluación")
-        set_status(st, "Seguimiento activado para esta persona.")
-    elif not st["seg_var"].get() and activo:
-        if messagebox.askyesno(
-                "Seguimiento",
-                "¿Cerrar el seguimiento de esta persona? Se registra el cierre "
-                "en la línea de tiempo.", parent=st["root"]):
-            db.cerrar_seguimiento(activo["id"], "Sin necesidad de seguimiento")
-    refrescar(st)
+    elif not st["seg_pendiente"] and activo:
+        db.cerrar_seguimiento(activo["id"], "Sin necesidad de seguimiento")
+    st["seg_pendiente"] = None
 
 
 def _evento(st):
@@ -321,5 +341,6 @@ def limpiar(st):
             widget.delete("1.0", "end")
     st["_textos_de"] = None
     st["estado_eval"] = ""
+    st["seg_pendiente"] = None
     refrescar(st)
 

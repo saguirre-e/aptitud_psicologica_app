@@ -72,3 +72,28 @@ Humano.
 26. **El filtro por habilitación del historial** muestra sólo las evaluaciones en
     las que esa habilitación fue solicitada, no las que la heredaron por
     propagación.
+
+## Revisión del 2/12/2026
+
+27. **Ausente no admite resultado**: si la persona no se presentó, no hubo
+    evaluación. Al marcar Ausente se descartan las marcas cargadas; el registro
+    se guarda igual, para la métrica de presentismo. Si la persona llega más
+    tarde el mismo día, se cargan los resultados y se cierra como Cerrada.
+28. **El seguimiento se aplica al guardar**, no al tildar: marcar o desmarcar la
+    casilla sólo registra la intención y se ve en pantalla; el caso se abre o se
+    cierra cuando se guarda la evaluación. Así, un tildado por error no deja
+    registros.
+29. **El historial de la persona es de solo lectura**: la pestaña 1 lista
+    evaluaciones y eventos y abre un detalle; abrir, rectificar o eliminar se
+    hacen desde la pestaña 4, para no confundir una carga nueva con una
+    rectificación.
+30. **Los filtros del historial se aplican solos**, al escribir o al elegir una
+    opción, igual que en la aplicación médica.
+31. **El certificado usa el mismo formato que el de Medicina**: márgenes, título,
+    secciones, tabla y firma. Cambia la lógica (roles, vigencia por habilitación)
+    pero no la presentación. Sin la leyenda del CePSO; la fecha se rotula
+    «Fecha de la evaluación».
+32. **El icono es una cabeza de perfil con una espiral**, en el mismo azul del
+    icono médico. Se regenera con `docs/generar_icono.py`.
+33. **El grupo de izaje se llama «Izaje + Minicargador»** e incluye grúa,
+    hidroelevador, puente grúa, autoelevador, minicargador y grúa de gran porte.

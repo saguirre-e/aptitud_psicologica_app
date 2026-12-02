@@ -33,7 +33,7 @@ def perfil_evaluador(parent, usuario, actual=None):
     tk.Label(marco, text=f"Usuario de Windows: {usuario}", bg=COLOR_TARJETA,
              fg="#5f6368", font=("Segoe UI", 9)).grid(
         row=0, column=0, columnspan=2, sticky="w", padx=10, pady=(2, 6))
-    nombre = _campo(marco, "Apellido y nombre", 1, (actual or {}).get("nombre"))
+    nombre = _campo(marco, "Nombre y apellido", 1, (actual or {}).get("nombre"))
     matricula = _campo(marco, "Matrícula profesional", 2,
                        (actual or {}).get("matricula"))
     tk.Label(marco, text="Se guarda en la base para este usuario. Se puede "
@@ -208,6 +208,80 @@ def dialogo_evento(parent, st, sobre="", dni="", nombre="", seguimiento_id=None,
     tk.Button(botones, text="Cancelar", command=top.destroy).pack(side="left", padx=6)
     top.wait_window()
     return res["ok"]
+
+
+def detalle_evento(parent, evento_id):
+    """Modal de solo lectura con el texto completo de un evento."""
+    eventos = [e for e in db.listar_eventos(solo_con_seguimiento=False)
+               if e["id"] == evento_id]
+    if not eventos:
+        return
+    e = eventos[0]
+    top = tk.Toplevel(parent)
+    top.title("Evento")
+    marco = tarjeta(top, f"{e['tipo']} · {e['fecha']}")
+    marco.pack(padx=12, pady=10, fill="both")
+    tk.Label(marco, text=f"{e.get('apellido_nombre') or ''} · legajo "
+                         f"{e.get('sobre') or ''}", bg=COLOR_TARJETA,
+             fg=COLOR_ACENTO, font=("Segoe UI", 10, "bold")).pack(anchor="w")
+    tk.Label(marco, text=f"Registrado por {e.get('autor') or '-'}",
+             bg=COLOR_TARJETA, fg="#5f6368",
+             font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 6))
+    tk.Message(marco, text=e.get("detalle") or "", width=560,
+               bg=COLOR_TARJETA).pack(anchor="w")
+    tk.Button(top, text="Cerrar", command=top.destroy).pack(pady=(0, 10))
+    top.wait_window()
+
+
+def detalle_evaluacion(parent, evaluacion_id):
+    """Modal de solo lectura con el resultado de una evaluación anterior."""
+    from dominio.catalogo import estado_nodos, nombre_certificado, nodo_de_habilitacion
+
+    ev = db.obtener_evaluacion(evaluacion_id)
+    if not ev:
+        return
+    top = tk.Toplevel(parent)
+    top.title(f"Evaluación N°{ev['id']}")
+    marco = tarjeta(top, f"Evaluación N°{ev['id']} · {ev['fecha_entrevista']}")
+    marco.pack(padx=12, pady=10, fill="both")
+
+    tk.Label(marco, text=f"{ev.get('apellido_nombre') or ''} · legajo "
+                         f"{ev.get('sobre') or '-'} · DNI {ev.get('dni') or '-'}",
+             bg=COLOR_TARJETA, fg=COLOR_ACENTO,
+             font=("Segoe UI", 10, "bold")).pack(anchor="w")
+    tk.Label(marco, text=(f"{db.ETIQUETA_ESTADO.get(ev['estado'], ev['estado'])} · "
+                          f"evaluador {ev.get('evaluador') or '-'} · "
+                          f"{ev.get('matricula') or '-'}"),
+             bg=COLOR_TARJETA, fg="#5f6368",
+             font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 6))
+
+    estados = estado_nodos(ev["marcas"])
+    for clave in ev["solicitadas"]:
+        nodo = nodo_de_habilitacion(clave)
+        letra = estados.get(nodo, {}).get("letra", "")
+        fila = tk.Frame(marco, bg=COLOR_TARJETA)
+        fila.pack(fill="x", pady=1)
+        tk.Label(fila, text=nombre_certificado(clave), bg=COLOR_TARJETA,
+                 anchor="w", justify="left", wraplength=430,
+                 font=("Segoe UI", 9)).pack(side="left", fill="x", expand=True)
+        tk.Label(fila, text=letra or "—", bg=COLOR_TARJETA, width=4,
+                 fg="#1e8e3e" if letra == "A" else "#d32f2f",
+                 font=("Segoe UI", 9, "bold")).pack(side="right")
+
+    for titulo, clave in (("Indicaciones", "indicaciones"),
+                          ("Observaciones internas", "observaciones"),
+                          ("Observaciones confidenciales",
+                           "observ_confidenciales")):
+        texto = (ev.get(clave) or "").strip()
+        if not texto:
+            continue
+        tk.Label(marco, text=titulo, bg=COLOR_TARJETA, fg=COLOR_ACENTO,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(6, 0))
+        tk.Message(marco, text=texto, width=560, bg=COLOR_TARJETA,
+                   font=("Segoe UI", 9)).pack(anchor="w")
+
+    tk.Button(top, text="Cerrar", command=top.destroy).pack(pady=(0, 10))
+    top.wait_window()
 
 
 def adjuntar(parent, evaluacion_id, autor=""):
